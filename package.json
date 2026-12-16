@@ -1,0 +1,17 @@
+{
+  "name": "afrobeats-ai-benchmark",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "score": "tsx src/bench/cli.ts",
+    "test": "node --import tsx --test test/*.test.ts",
+    "agree": "tsx src/bench/agreeCli.ts",
+    "label": "echo Open web/label.html in your browser"
+  },
+  "devDependencies": {
+    "typescript": "^5.6.0",
+    "tsx": "^4.19.0",
+    "@types/node": "^22.0.0"
+  }
+}

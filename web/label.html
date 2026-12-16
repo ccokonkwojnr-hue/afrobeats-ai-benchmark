@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Afrobeats AI Benchmark — blind labelling</title>
+<style>
+  :root { --bg:#0e0f12; --panel:#16181d; --line:#262a32; --text:#e8e6e1; --mute:#8b909a;
+          --accent:#f2a33a; --good:#4cc38a; --okay:#f2c94c; --bad:#ef6a5b; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--text); font:15px/1.55 system-ui,-apple-system,"Segoe UI",sans-serif; }
+  main { max-width:760px; margin:0 auto; padding:28px 24px 72px; }
+  h1 { font-size:24px; margin:0 0 4px; } h1 span { color:var(--accent); }
+  .sub { color:var(--mute); margin-bottom:22px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:20px; margin-bottom:18px; }
+  button { font:inherit; border-radius:8px; border:1px solid var(--line); background:transparent; color:var(--text); padding:9px 15px; cursor:pointer; }
+  button.primary { background:var(--accent); color:#1a1205; border:0; font-weight:600; }
+  button:disabled { opacity:.45; cursor:default; }
+  .verdicts { display:grid; grid-template-columns:repeat(3,1fr); gap:10px; margin:14px 0; }
+  .verdicts button { padding:14px; font-weight:600; }
+  .v-good.on { background:var(--good); color:#06281a; border-color:var(--good); }
+  .v-okay.on { background:var(--okay); color:#2b2305; border-color:var(--okay); }
+  .v-bad.on  { background:var(--bad);  color:#2e0d09; border-color:var(--bad); }
+  .chips { display:flex; flex-wrap:wrap; gap:8px; margin:8px 0 14px; }
+  .chip { padding:6px 12px; border-radius:99px; font-size:13px; }
+  .chip.on { background:var(--accent); color:#1a1205; border-color:var(--accent); }
+  textarea { width:100%; background:#0e0f12; color:var(--text); border:1px solid var(--line); border-radius:8px; padding:10px; font:inherit; min-height:62px; resize:vertical; }
+  .bar { height:6px; background:#0e0f12; border-radius:99px; overflow:hidden; margin:10px 0 2px; }
+  .bar i { display:block; height:100%; background:var(--accent); width:0; }
+  .row { display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .spacer { flex:1; }
+  .mute { color:var(--mute); font-size:13px; }
+  .note { color:var(--mute); font-size:12.5px; border-left:3px solid var(--line); padding-left:10px; margin-top:14px; }
+  label.file { display:inline-block; padding:10px 16px; border:1px dashed var(--line); border-radius:8px; cursor:pointer; }
+  audio { width:100%; margin:6px 0 2px; }
+  .big { font-size:17px; font-weight:600; }
+  .hidden { display:none; }
+  table { width:100%; border-collapse:collapse; font-size:13.5px; }
+  th,td { text-align:left; padding:7px 8px; border-bottom:1px solid var(--line); }
+  th { color:var(--mute); font-weight:500; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Afrobeats AI <span>Benchmark</span></h1>
+  <div class="sub">Blind labelling. One clip at a time, no filenames, no scores.</div>
+
+  <section id="setup">
+    <div class="big">Load the clips</div>
+    <p class="mute">Pick the WAV files you want to label. Nothing is uploaded — the audio is read in your browser and stays on your machine.</p>
+    <div class="row">
+      <label class="file">Choose clips<input id="files" type="file" accept=".wav,audio/wav" multiple hidden></label>
+      <span id="count" class="mute"></span>
+    </div>
+    <div class="row" style="margin-top:14px">
+      <button id="start" class="primary" disabled>Start labelling</button>
+      <button id="resume" class="hidden">Resume saved session</button>
+    </div>
+    <div class="note">
+      The order is shuffled and the filename is hidden, so you cannot tell which tool made a clip while judging it.
+      That is the point: if you can see a label or a score first, your verdict stops being independent evidence and the
+      whole comparison is worth nothing.
+    </div>
+  </section>
+
+  <section id="work" class="hidden">
+    <div class="row">
+      <span class="big" id="pos"></span>
+      <span class="spacer"></span>
+      <span class="mute" id="savednote"></span>
+    </div>
+    <div class="bar"><i id="prog"></i></div>
+
+    <audio id="player" controls></audio>
+
+    <div class="verdicts">
+      <button class="v-good" data-v="good">Good</button>
+      <button class="v-okay" data-v="okay">Okay</button>
+      <button class="v-bad"  data-v="bad">Bad</button>
+    </div>
+
+    <div class="mute">Main problem (leave blank if none)</div>
+    <div class="chips" id="problems"></div>
+
+    <div class="mute">One line on why — in your words</div>
+    <textarea id="reason" placeholder="e.g. log drum is dead, no swing, sounds like a stock preset"></textarea>
+    <div class="mute" style="margin-top:6px">Keys: 1 good · 2 okay · 3 bad · space play/pause · arrows or Enter to move on</div>
+
+    <div class="row" style="margin-top:14px">
+      <button id="prev">Back</button>
+      <button id="next" class="primary">Next</button>
+      <span class="spacer"></span>
+      <button id="finish">Finish &amp; export</button>
+    </div>
+    <div class="note">Judge what you hear. There is no right answer here — your ear is the reference the scorer gets checked against.</div>
+  </section>
+
+  <section id="done" class="hidden">
+    <div class="big">Done — <span id="dcount"></span> clips labelled</div>
+    <p class="mute">Download <code>labels.json</code> and put it next to the clips, then run <code>npm run agree</code>.</p>
+    <div class="row"><button id="download" class="primary">Download labels.json</button><button id="back">Back to labelling</button></div>
+    <table id="summary"></table>
+  </section>
+</main>
+
+<script>
+const PROBLEMS = ["kick", "log drum", "swing / feel", "snare / clap", "bass", "arrangement", "mix", "sounds generic"];
+const KEY = "afrobeats-bench-labels-v1";
+const $ = (id) => document.getElementById(id);
+
+let clips = [];      // { name, url, file }
+let labels = {};     // name -> { verdict, problem, reason }
+let i = 0;
+
+/** Seeded shuffle so a reload presents the same order rather than re-randomising. */
+function shuffle(arr, seed) {
+  let a = seed >>> 0;
+  const rnd = () => { a = (a + 0x6d2b79f5) >>> 0; let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+  for (let k = arr.length - 1; k > 0; k--) { const j = Math.floor(rnd() * (k + 1)); [arr[k], arr[j]] = [arr[j], arr[k]]; }
+  return arr;
+}
+
+function save() {
+  try { localStorage.setItem(KEY, JSON.stringify(labels)); $("savednote").textContent = "saved"; setTimeout(() => $("savednote").textContent = "", 1200); }
+  catch (e) { $("savednote").textContent = "could not save locally — export before closing"; }
+}
+function load() { try { return JSON.parse(localStorage.getItem(KEY) || "{}"); } catch (e) { return {}; } }
+
+$("files").onchange = (e) => {
+  const picked = [...e.target.files].filter((f) => /\.wav$/i.test(f.name));
+  clips = shuffle(picked.map((f) => ({ name: f.name, file: f, url: URL.createObjectURL(f) })), picked.length * 7919);
+  $("count").textContent = `${clips.length} clip${clips.length === 1 ? "" : "s"} loaded`;
+  $("start").disabled = clips.length === 0;
+  const saved = load();
+  if (Object.keys(saved).length) $("resume").classList.remove("hidden");
+};
+
+$("resume").onclick = () => { labels = load(); start(); };
+$("start").onclick = () => { labels = {}; start(); };
+
+function start() {
+  $("setup").classList.add("hidden");
+  $("done").classList.add("hidden");
+  $("work").classList.remove("hidden");
+  $("problems").innerHTML = PROBLEMS.map((p) => `<button class="chip" data-p="${p}">${p}</button>`).join("");
+  $("problems").onclick = (e) => {
+    const b = e.target.closest(".chip"); if (!b) return;
+    const cur = labels[clips[i].name] || {};
+    cur.problem = cur.problem === b.dataset.p ? "" : b.dataset.p;
+    labels[clips[i].name] = cur; render(); save();
+  };
+  i = clips.findIndex((c) => !labels[c.name]?.verdict);
+  if (i < 0) i = 0;
+  render();
+}
+
+function render() {
+  const c = clips[i];
+  const l = labels[c.name] || {};
+  $("pos").textContent = `Clip ${i + 1} of ${clips.length}`;
+  $("prog").style.width = `${(Object.values(labels).filter((x) => x.verdict).length / clips.length) * 100}%`;
+  $("player").src = c.url;
+  document.querySelectorAll(".verdicts button").forEach((b) => b.classList.toggle("on", b.dataset.v === l.verdict));
+  document.querySelectorAll(".chip").forEach((b) => b.classList.toggle("on", b.dataset.p === l.problem));
+  $("reason").value = l.reason || "";
+  $("prev").disabled = i === 0;
+  $("next").textContent = i === clips.length - 1 ? "Last clip" : "Next";
+}
+
+document.querySelector(".verdicts").onclick = (e) => {
+  const b = e.target.closest("button"); if (!b) return;
+  const cur = labels[clips[i].name] || {};
+  cur.verdict = b.dataset.v;
+  labels[clips[i].name] = cur; render(); save();
+};
+$("reason").oninput = () => {
+  const cur = labels[clips[i].name] || {};
+  cur.reason = $("reason").value; labels[clips[i].name] = cur; save();
+};
+$("next").onclick = () => { if (i < clips.length - 1) { i++; render(); } };
+$("prev").onclick = () => { if (i > 0) { i--; render(); } };
+$("back").onclick = () => { $("done").classList.add("hidden"); $("work").classList.remove("hidden"); };
+
+$("finish").onclick = () => {
+  const labelled = clips.filter((c) => labels[c.name]?.verdict);
+  $("work").classList.add("hidden");
+  $("done").classList.remove("hidden");
+  $("dcount").textContent = `${labelled.length} of ${clips.length}`;
+  const counts = { good: 0, okay: 0, bad: 0 };
+  const probs = {};
+  for (const c of labelled) {
+    const l = labels[c.name];
+    counts[l.verdict] = (counts[l.verdict] || 0) + 1;
+    if (l.problem) probs[l.problem] = (probs[l.problem] || 0) + 1;
+  }
+  const rows = [`<tr><th>Verdict</th><th>Clips</th></tr>`,
+    ...Object.entries(counts).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`),
+    `<tr><th>Most common problem</th><th>Clips</th></tr>`,
+    ...Object.entries(probs).sort((a, b) => b[1] - a[1]).map(([k, v]) => `<tr><td>${k}</td><td>${v}</td></tr>`)];
+  $("summary").innerHTML = rows.join("");
+};
+
+$("download").onclick = () => {
+  const out = { labelledAt: new Date().toISOString(), labeller: "producer", labels };
+  const blob = new Blob([JSON.stringify(out, null, 2)], { type: "application/json" });
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(blob), download: "labels.json" });
+  a.click(); URL.revokeObjectURL(a.href);
+};
+
+// Enter moves on from the reason box, so a whole session can be done from the
+// keyboard without clicking away from the text field after every clip.
+$("reason").addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); $("reason").blur(); $("next").click(); }
+  if (e.key === "Escape") $("reason").blur();
+});
+
+window.addEventListener("keydown", (e) => {
+  if ($("work").classList.contains("hidden")) return;
+  if (document.activeElement === $("reason")) return;
+  if (e.key === "1") document.querySelector('[data-v="good"]').click();
+  if (e.key === "2") document.querySelector('[data-v="okay"]').click();
+  if (e.key === "3") document.querySelector('[data-v="bad"]').click();
+  if (e.key === "ArrowRight") $("next").click();
+  if (e.key === "ArrowLeft") $("prev").click();
+  if (e.key === " ") { e.preventDefault(); const p = $("player"); p.paused ? p.play() : p.pause(); }
+});
+</script>
+</body>
+</html>
