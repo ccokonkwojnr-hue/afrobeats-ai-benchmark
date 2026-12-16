@@ -19,11 +19,12 @@ Built by [Christian Okonkwo (ChukieXtra)](https://christianokonkwojnr.com) — p
 npm install
 npm test                                            # 31 tests
 npm run score -- --dir clips --genre amapiano --key "A minor"
-# open web/label.html, load the same clips, label them blind, download labels.json into clips/
+# label blind: https://ccokonkwojnr-hue.github.io/afrobeats-ai-benchmark/
+# (or open web/label.html locally) - load the same clips, save labels.json into clips/
 npm run agree -- --dir clips                        # writes clips/AGREEMENT.md
 ```
 
-Audio never leaves the machine. The labelling page reads the files in the browser and uploads nothing.
+The labelling page is hosted at **https://ccokonkwojnr-hue.github.io/afrobeats-ai-benchmark/** and also works offline from `web/label.html`. Either way the audio never leaves your machine: the page reads the files in the browser and uploads nothing.
 
 ## The ten rules
 
